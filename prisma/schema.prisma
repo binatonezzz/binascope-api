@@ -1,0 +1,158 @@
+// SorobanScope API — database schema
+// ---------------------------------------------------------------------------
+// Stores: registered contracts discovered via the registry contract, the
+// decoded Soroban events indexed from the RPC, per-contract indexer cursors,
+// webhook subscriptions + their delivery log, and pending SEP-10 challenges.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A Soroban contract registered in the on-chain SorobanScope registry and
+/// being indexed by this service.
+model Contract {
+  id                String   @id @default(cuid())
+  /// Registry entry id (monotonic u32 on chain).
+  entryId           Int      @unique
+  /// The Soroban contract address (C...).
+  contractId        String   @unique
+  owner             String
+  name              String
+  sourceUrl         String   @map("source_url")
+  /// Hex-encoded sha256 of the contract Wasm executable.
+  wasmHash          String   @map("wasm_hash")
+  registeredAtLedger Int     @map("registered_at_ledger")
+  updatedAtLedger   Int      @map("updated_at_ledger")
+  active            Boolean  @default(true)
+  /// Ledger at which indexing started for this contract.
+  indexedFromLedger Int      @default(0) @map("indexed_from_ledger")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  events   SorobanEvent[]
+  cursor   IndexerCursor?
+  webhooks Webhook[]
+
+  @@index([active])
+  @@map("contracts")
+}
+
+/// Per-contract indexer cursor so polling can resume after a restart.
+model IndexerCursor {
+  id             String   @id @default(cuid())
+  contractId     String   @unique
+  /// Opaque RPC pagination cursor (from getEvents `pagingToken`).
+  cursor         String?
+  /// Last ledger successfully processed.
+  lastLedger     Int      @default(0) @map("last_ledger")
+  /// Ledger to start from when the cursor is missing/expired (backfill floor).
+  backfillLedger Int      @default(0) @map("backfill_ledger")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  contract Contract @relation(fields: [contractId], references: [contractId], onDelete: Cascade)
+
+  @@map("indexer_cursors")
+}
+
+/// A decoded Soroban contract event.
+model SorobanEvent {
+  /// RPC event id (`<toid>`), globally unique per network.
+  id                      String   @id
+  contractId              String   @map("contract_id")
+  ledger                  Int
+  ledgerClosedAt          DateTime @map("ledger_closed_at")
+  txHash                  String   @map("tx_hash")
+  type                    String
+  /// Decoded event name (from the contract spec), or the first topic symbol.
+  eventName               String   @map("event_name")
+  /// Decoded topics as JSON (may be a scalar or an array).
+  topics                  Json
+  /// Decoded data value as JSON.
+  data                    Json
+  /// Base64 XDR of the topic ScVals, in order.
+  rawTopics               String[] @map("raw_topics")
+  /// Base64 XDR of the event value ScVal.
+  rawValue                String   @map("raw_value")
+  inSuccessfulContractCall Boolean @default(true) @map("in_successful_contract_call")
+  /// Whether `topics`/`data` came from the contract spec (true) or the
+  /// generic ScVal->JSON fallback (false).
+  decoded                 Boolean  @default(false)
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  contract   Contract          @relation(fields: [contractId], references: [contractId], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([contractId, ledger])
+  @@index([eventName])
+  @@index([ledger])
+  @@map("soroban_events")
+}
+
+/// A webhook subscription owned by an authenticated account.
+model Webhook {
+  id         String   @id @default(cuid())
+  /// Owning account (G...) that created the subscription.
+  account    String
+  contractId String   @map("contract_id")
+  /// Optional event-name filter (null = all events for the contract).
+  eventName  String?  @map("event_name")
+  url        String
+  /// HMAC-SHA256 signing secret (hex).
+  secret     String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  contract   Contract          @relation(fields: [contractId], references: [contractId], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([contractId, eventName])
+  @@index([account])
+  @@map("webhooks")
+}
+
+enum DeliveryStatus {
+  pending
+  success
+  failed
+}
+
+/// The delivery log for a webhook.
+model WebhookDelivery {
+  id             String         @id @default(cuid())
+  webhookId      String         @map("webhook_id")
+  eventId        String         @map("event_id")
+  status         DeliveryStatus @default(pending)
+  attempts       Int            @default(0)
+  responseStatus Int?           @map("response_status")
+  error          String?
+  requestBody    Json?          @map("request_body")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  deliveredAt    DateTime?      @map("delivered_at")
+
+  webhook Webhook      @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event   SorobanEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt])
+  @@index([status])
+  @@unique([webhookId, eventId])
+  @@map("webhook_deliveries")
+}
+
+/// A pending SEP-10 challenge transaction issued to an account.
+model AuthChallenge {
+  id        String   @id @default(cuid())
+  account   String
+  challenge String
+  used      Boolean  @default(false)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([account])
+  @@map("auth_challenges")
+}
