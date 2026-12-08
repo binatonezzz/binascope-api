@@ -1,0 +1,40 @@
+{
+  "name": "@sorobanscope/client",
+  "version": "0.1.0",
+  "description": "Typed TypeScript client for the SorobanScope API — query Soroban events, manage webhooks and authenticate with a Stellar wallet.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "events",
+    "indexer",
+    "webhooks",
+    "sdk"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "pnpm build"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}
