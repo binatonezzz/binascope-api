@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build
+dist/
+client/dist/
+
+# prisma generated client
+node_modules/.prisma/
+src/generated/
+
+# env / secrets
+.env
+.env.local
+.env.*.local
+
+# test / coverage
+coverage/
+*.log
+
+# editors / os
+.DS_Store
+.idea/
+.vscode/
