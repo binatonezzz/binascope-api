@@ -1,0 +1,27 @@
+# Local development stack.
+#
+#   docker compose up -d postgres
+#
+# Only PostgreSQL runs here; the API itself is started with `pnpm start:dev`
+# (see README). A containerised API image is tracked in ISSUES.md.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sorobanscope-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sorobanscope
+      POSTGRES_PASSWORD: sorobanscope
+      POSTGRES_DB: sorobanscope
+    ports:
+      - "5432:5432"
+    volumes:
+      - sorobanscope-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sorobanscope -d sorobanscope"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sorobanscope-pgdata:
